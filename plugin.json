@@ -1,0 +1,16 @@
+{
+  "name": "blender-mmd-shorts",
+  "displayName": "Blender 5.3 MMD Shorts",
+  "version": "1.0.0",
+  "description": "End-to-end Blender 5.3 MMD short-video (8-20s) production workflow: mocap VMD BPM analysis, CheryStage physics baking, QiLight_MMD/CyclesTooner cel-shading, 2.5D spliced editorial stages, subtle shy facial acting & gaze aversion, dual 16:9+9:16 beat-groove cameras, and clean credit lists.",
+  "author": {
+    "name": "liyu56563-maker",
+    "url": "https://github.com/liyu56563-maker"
+  },
+  "repository": "https://github.com/liyu56563-maker/blender-mmd-shorts-skill",
+  "suggestedPrompts": [
+    "Import my PMX character into Blender 5.3, analyze this VMD mocap BPM, and propose background & shader options",
+    "Set up QiLight_MMD cel-shading, natural watercolor blush, and shy eye-averting facial acting for an anime short",
+    "Build dual 16:9 and 9:16 magazine collage stages with a character-locked beat-groove camera and clean credit list"
+  ]
+}
