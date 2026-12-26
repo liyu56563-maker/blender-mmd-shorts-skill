@@ -1,174 +1,142 @@
 ---
 name: blender-mmd-shorts
 description: >-
-  End-to-end Blender 5.3 MMD short-video (8-20s) production workflow for Bilibili
-  and Douyin/TikTok anime character edits (Genshin Impact, Honkai: Star Rail, etc.).
-  Use whenever the user asks to import a PMX model, find/analyze mocap VMD motions
-  and beat-synced BGM, bake physics with CheryStage, apply 3D-to-2D cel-shading
-  (QiLight_MMD or CyclesTooner), design 2.5D editorial/spliced backgrounds, tune
-  subtle shy/expressive facial acting and eye gaze, build dual 16:9 + 9:16
-  character-locked beat-groove cameras, render 2K/4K outputs, or generate clean
-  credit lists (借物表) and covers.
+  End-to-end Blender 5.3+ MMD short-video production workflow for landscape (16:9)
+  and portrait (9:16) anime character edits. Use whenever the user asks to import
+  a PMX model and VMD motion, analyze mocap density and BPM, align beat-synced
+  audio, bake MMD physics, set up cel-shading or universal GPU raytracing lighting
+  (Cycles GPU or EEVEE RT), refine facial expressions and eye gaze, build
+  dual-aspect scenes and character-locked cameras, render preview stills or final
+  videos, or generate clean credit lists.
 ---
 
-# Blender 5.3 MMD Short-Video Production Workflow
+# Blender 5.3+ MMD Short-Video Production Workflow
 
-A proven, repeatable pipeline for creating high-craft 8–20 second anime MMD shorts
-(both 16:9 Bilibili landscape and 9:16 Douyin portrait) in **Blender 5.3+** using
-`mmd_tools`, `CheryStage`, `QiLight_MMD` (or `CyclesTooner`), and Python/MCP automation.
+A distilled, scene-agnostic pipeline for producing 8–20 second anime MMD shorts
+(landscape 16:9 and/or portrait 9:16) in **Blender 5.3+** via Python / Blender MCP.
 
-## Core Principles & Hard Rules
+## Core Principles
 
-1. **Plan First, Preview Before Rendering**:
-   - Confirm model, motion, music style, background concept, and shader choice with
-     the user before heavy Blender work.
-   - Always render **fast single-frame preview stills** (35%–50% scale PNGs) and
-     **visually inspect every preview via `read_file`** before ever launching a
-     full video render. Never render final MP4s until the user approves framing,
-     expressions, lighting, and audio sync.
-2. **Respect Model & Motion Rules**:
-   - Read every model/motion `readme` (`禁止R18`, `禁止商用`, `禁止二配`, IK
-     toggles, morph mappings, required credits).
-   - Never use `bpy.ops.wm.read_factory_settings()` via Blender MCP (it disables
-     the MCP addon and drops the connection). Clear scene objects manually or use
-     `read_homefile` with a `VIEW_3D` `temp_override`.
-3. **Verify Audio By Ear**:
-   - Never rely on Blender VSE `frame_offset_start` + `frame_final_start` math
-     alone (setting `frame_final_start` resets `frame_offset_start`). Always slice
-     the exact chorus/drop into a standalone `.wav` via `aud.Sound(...).limit()`,
-     **listen to it directly via `read_file`**, and place it at `frame_start = 1`.
-4. **Concise Plain-Text Credit Lists (借物表)**:
-   - Keep credits concise (author/tool names only, no verbose parenthetical URLs
-     or commentary), **zero emojis or decorative symbols**, explicitly include the
-     **music title & artist**, and always credit **"由 Gemini 4 Neon 辅助完成"**
-     (or the user's requested assistant credit).
+1. **Align Plan & Preview Before Full Render**
+   - Confirm model, motion, music mood, stage concept, and render/lighting style
+     with the user before heavy scene setup.
+   - Always render fast single-frame previews (35%–50% scale) and inspect them
+     visually before running any full animation render.
+2. **Respect Asset Licensing & Safe Scene Resets**
+   - Read every model/motion `readme` for usage restrictions, IK requirements,
+     and required credits.
+   - Never call `bpy.ops.wm.read_factory_settings()` via Blender MCP (it disables
+     the MCP addon). Clear objects directly or use `read_homefile` with a
+     `VIEW_3D` `temp_override`.
+3. **Deterministic Audio Slicing**
+   - Avoid relying on Blender VSE `frame_offset_start` + `frame_final_start`
+     offset math (updating `frame_final_start` resets the offset). Slice the
+     target music segment to a standalone `.wav` with `aud`, verify it by ear,
+     and place it at `frame_start = 1`.
+4. **Clean Credit Lists**
+   - Keep credit lists concise, plain-text, free of decorative symbols/emojis,
+     and complete (model, motion, stage/assets, music title & artist, shaders/tools,
+     and any assistant credit requested by the user).
 
 ---
 
-## Step-by-Step Production Pipeline
+## Production Pipeline
 
-### Phase 1: Asset Discovery, Inspection & Pre-Flight
-1. **Model (`.pmx`)**:
-   - Extract archives with proper CJK encoding; read `readme` for licensing rules.
-   - Check included textures (`颜`, `颜赤` blush, `目`, `髮`, `体`, `肌`).
-2. **Motion & Expression (`.vmd`)**:
-   - Run [analyze_vmd_bpm.py](./scripts/analyze_vmd_bpm.py) on the VMD(s) to check:
-     - **True mocap vs. hand-keyed**: bone keyframe density `>= 0.5 kf/frame`
-       confirms optical/inertial mocap.
-     - **Frame range, camera presence (`cam > 0`), morph count, and exact BPM +
-       accent peak frames**.
-   - Check the distribution page (use `browser` subagent for Vue SPAs like
-     `aplaybox.com`) for author notes (e.g., **disable all IK**, custom morph names).
-3. **Music & BPM Sync**:
-   - Match the user's preferred vibe (e.g., viral Douyin/K-pop punchy beats or
-     royalty-free NCS electronic tracks — avoid harsh heavy metal/distortion when
-     pairing with cute/stylish character edits).
-   - Detect the exact chorus drop millisecond using RMS energy jump on a mono
-     probe WAV via Blender `aud`.
-   - Slice a clean, complete-phrase WAV (`fadein` 0.08s, `fadeout` 0.35–0.40s) so
-     neither the opening word nor the closing beat is clipped, and verify by ear
-     with `read_file`.
-   - If song BPM differs slightly from motion BPM (e.g., 131 BPM vs. 137 BPM),
-     use Blender **Time Remapping** (`frame_map_old = song_bpm`,
-     `frame_map_new = motion_bpm`) so 3D animation scales seamlessly while audio
-     stays 100% original pitch and speed.
+### 1. Asset Inspection & Beat Alignment
+- **Model (`.pmx`)**: Extract with proper CJK encoding, inspect textures and
+  material slots, and record readme constraints.
+- **Motion & Expression (`.vmd`)**: Run
+  [`analyze_vmd_bpm.py`](./scripts/analyze_vmd_bpm.py) to check:
+  - Motion type (bone density `>= 0.5 kf/frame` indicates dense mocap vs. sparse
+    hand-keyed animation).
+  - Frame span, camera track presence, active morph list, estimated BPM, and
+    accent peak frames.
+- **Audio & Tempo Sync**:
+  - Slice a complete musical phrase with gentle fade-in/fade-out via `aud` so
+    neither the opening transient nor ending beat clips.
+  - When song BPM and motion BPM differ slightly, use Blender **Time Remapping**
+    (`frame_map_old = song_bpm`, `frame_map_new = motion_bpm`) so 3D motion
+    scales smoothly while VSE audio stays at 100% original speed and pitch.
 
-### Phase 2: Import, IK Handling & Physics Baking
-1. **Import PMX & VMD**:
-   - Set `fps = 30`, `frame_start = 1`, `frame_current = 1`.
-   - Wrap `bpy.ops.mmd_tools.import_model` and `import_vmd` in a `VIEW_3D`
-     `temp_override`.
-   - If the motion requires IK off, mute & zero all `IK` pose constraints and set
-     `mmd_ik_toggle = False` both before and after VMD import, and strip any VMD
-     fcurves that re-enable IK.
-2. **Bake Physics (`CheryStage v2.0.0`)**:
-   - Select the armature, run `bpy.ops.chery.mmd_detect_paths()`, then
-     `bpy.ops.chery.mmd_bake()` (modal async; verify the `CheryStage 物理层` NLA
-     track appears before proceeding).
+### 2. Import, Rig Cleanup & Physics Baking
+- Set scene FPS (typically `30`), `frame_start = 1`, and wrap `mmd_tools` import
+  operators in a `VIEW_3D` `temp_override`.
+- If the motion readme requires IK off, disable `mmd_ik_toggle`, mute/zero IK
+  constraints, and strip any imported VMD fcurves that re-enable IK.
+- Bake cloth/hair physics with `CheryStage` (`mmd_detect_paths` -> `mmd_bake`)
+  or the user's preferred physics pipeline, and verify the baked physics track
+  before shading/camera work.
 
-### Phase 3: Cel-Shading (三渲二) & Natural Facial Acting
-1. **Choose Shader Pipeline** (see [blender53_pitfalls.md](./references/blender53_pitfalls.md)
-   for exact setup & fixes):
-   - **Recommended — `QiLight_MMD 1.4.2` (Blender 5.3 + EEVEE)**: Select character
-     mesh -> `bpy.ops.qilight.apply()`. Delivers instant Genshin-style facial SDF
-     shadows, eye-through-bangs (`see = 0.45–0.50`), crisp outlines, rim glow,
-     zero Cycles Z-fighting, and ~1–2 min 2K rendering.
-   - **Alternative — `CyclesTooner` (Cycles CUDA/OptiX)**: Best for neon mirror
-     stages & realistic reflections; requires hiding coplanar `颜赤` (when alpha=0)
-     and flipped-backface `+` meshes via non-destructive Geometry Nodes to stop
-     Z-fighting.
-2. **Fix Morph Mismatches & Direct Subtle Expressions**:
-   - Always diff `表情.vmd` morph names against `mesh.data.shape_keys`! Official
-     HoYoverse models frequently lack custom morphs like `もぐもぐ口` / `口上` / `倒ω`.
-   - Keep anime expressions **restrained and nuanced** (avoid extreme `1.0` shock
-     or fierce `怒り` V-brows unless explicitly requested):
-     - **Bashful / Shy furrowed brows (害羞微皱眉，无倒八眉)**: `恥ずかしい`
-       (`0.88–1.0`) + `困る` (`0.68–0.84`) + `下眼上` (`0.22–0.32`) + `怒り = 0.0`.
-     - **Delicate lyric-synced mouth open/close**: soft `あ/い/う/え/お`
-       (`0.15–0.42`) keyed on vocal syllables.
-     - **Shy eye gaze aversion (`両目`)**: clear stale forward-stare fcurves on
-       `目.R`/`目.L` and animate `両目` (`13°–17°` sideways yaw, `4°–6°` downward
-       pitch) with quick nervous peeks back at camera.
-3. **Natural Watercolor Blush (`颜赤`)**:
-   - Never use flat `Emission` for blush (creates a fake sticker look).
-   - Wire `颜赤.tga` Alpha into an **Optical Multiply `ShaderNodeBsdfTransparent`**
-     (`mix((1,1,1), (1.0, 0.48, 0.54), alpha^1.15 * strength)` with `strength = 0.44–0.70`)
-     so blush melts naturally into the lit & SDF-shaded skin underneath.
+### 3. Shading, Lighting & GPU Raytracing Strategy
+Choose the rendering approach that matches the desired visual style (see
+[`blender53_pitfalls.md`](./references/blender53_pitfalls.md) for API details):
 
-### Phase 4: 2.5D Layered Stage & Atmospheric Lighting
-1. **2.5D Editorial / Spliced Collage Background**:
-   - Generate bespoke clean 16:9 and 9:16 graphic posters with `image-generator`
-     (keep center open with zero people; use simple crisp English typography or
-     add Chinese vector text in Blender).
-   - Render 3 transparent close-ups of the character's own expressions and splice
-     them into staggered duotone 2.5D cards behind her using the **zero-stretch UV
-     formula** (`uv_scale_y = uv_scale_x * A_img / A_card`).
-   - **Never share a horizontal left/right splice with 9:16 portrait**: build a
-     dedicated `Scene_Portrait_9x16` with vertical magazine-cover layout (top &
-     bottom horizontal eye-strips + tight shoulder cards) so 100% of graphics stay
-     visible in vertical viewports.
-2. **Balanced Atmospheric Lighting (氛围光)**:
-   - Set poster/card Emission slightly below the bloom threshold (`Strength ~0.61`,
-     `q.threshold = 0.72`) so graphic lines stay sharp while highlights glow.
-   - Layer soft additive (`Transparent + Emission`) diagonal light shafts, a
-     radial backlight aura behind the character, warm/cool corner lens washes,
-     subtle drifting bokeh motes, and shallow camera DOF (`f/2.4–2.8`).
-   - Tune `QiLight_MMD` shadow tints (`t_skin` warm rose-peach, `t_hair` cool
-     lavender-blue, `t_cloth` deep sapphire-indigo) + balanced rim (`0.68`) &
-     bloom (`0.35`).
+- **Option A — Stylized Cel-Shading (EEVEE / `QiLight_MMD`)**
+  - Best for crisp 2D-like anime shading, SDF facial shadows, eye-through-bangs,
+    outlines, and fast 2K rendering.
+  - Keep background emissive elements slightly below the bloom threshold so
+    graphic details stay sharp while rim lights and accents glow softly.
+- **Option B — Universal Airy Soft-Light GPU Raytracing (Cycles GPU or EEVEE RT)**
+  - Best for soft, translucent, high-dynamic-range anime lighting across **any**
+    3D or studio scene (sunlit rooms, neutral stages, or dark/night scenes).
+  - Run [`apply_airy_raytracing_preset.py`](./scripts/apply_airy_raytracing_preset.py)
+    with `engine="CYCLES_GPU"` (auto-selects `OPTIX`/`CUDA`/`HIP`/`METAL`/`ONEAPI`
+    + OIDN `RGB_ALBEDO_NORMAL`) or `engine="EEVEE_RT"` (real-time GPU raytracing)
+    and select a scene-adaptive `mood` (`bright_airy` | `neutral_studio` | `night_glow`):
+    - Anchors a character-scaled 3-point soft light rig (large soft key,
+      glossy-hidden bounce fill to keep shadows clean in any environment, and
+      soft separation rim).
+    - Applies `AgX` low-contrast highlight roll-off, subtle skin SSS & cloth
+      sheen, Cycles PMX Z-fighting cleanup, eye-locked shallow DOF, and a
+      Blender 5.3 `compositing_node_group` `FOG_GLOW` pass.
+- **Option C — Stylized Cycles Raytracing (`CyclesTooner` + Cycles GPU)**
+  - Best when cel-shaded characters must sit inside physically reflective
+    mirror, water, or neon GI stages.
+  - Always switch Cycles to GPU and strip coplanar `alpha == 0` blush and
+    flipped-backface `+` meshes via non-destructive Geometry Nodes to prevent
+    Cycles Z-fighting.
 
-### Phase 5: Character-Locked Beat-Groove Camera
-1. **Lock Character Center (`人物定格`)**:
-   - Constrain `CamTarget` to `上半身2` via `COPY_LOCATION` (`use_x=True,
-     use_y=True, use_z=False`, `influence=0.85`).
-   - Attach camera to a `TRACK_TO` parent rig (`GrooveRig`).
-2. **Zero-Dizziness Rhythmic Groove (`律动不晕`)**:
-   - Avoid rapid left-right zigzag or heavy roll on every beat!
-   - Use slow graceful positional arcs over 4-beat phrases, ultra-gentle roll
-     (`<= ±0.55°`), and crisp subtle **axial focal-length pulses** (`+1.1–1.8mm`
-     on main downbeats, returning smoothly in 6 frames).
-   - Always check headroom on max close-up beat frames so hair ornaments/horns
-     never touch the top border.
+### 4. Facial Acting & Natural Material Details
+- **Morph Audit**: Always diff imported VMD morph names against
+  `mesh.data.shape_keys` and remap or replace missing morphs.
+- **Restrained Acting**: Favor nuanced, music-appropriate morph weights over
+  extreme `1.0` spikes; sync subtle mouth shapes to vocals if applicable.
+- **Eye Gaze Control (`両目`)**: Clear stale forward-stare curves on `目.R`/`目.L`
+  and drive `両目` in bone-local space for natural camera contact or intentional
+  gaze direction.
+- **Optical Blush (`颜赤`)**: Avoid flat `Emission` blush (looks pasted on). Use
+  optical multiplication via `ShaderNodeBsdfTransparent` (`surface_render_method = 'BLENDED'`)
+  so blush blends with underlying skin lighting.
 
-### Phase 6: Final Render, Covers & Credit List
-1. **Dual-Scene Rendering**:
-   - Verify `Scene_Portrait_9x16` has its own duplicated `compositing_node_group`
-     pointing `CompositorNodeRLayers.scene` to `Scene_Portrait_9x16`, plus copied
-     View Layer AOVs (`dst_vl.aovs.add()`).
-   - Render headless via CLI with `-S "<SceneName>"` + `bpy.context.window.scene`
-     + `bpy.ops.render.render(animation=True)` to avoid frame-1 freeze.
-   - Verify `use_audio = True`, H.264 MP4 + AAC audio, and confirm output file
-     size & duration.
-2. **Covers & Credits**:
-   - Export eye-catching 16:9 and 4:3 Bilibili covers (or 9:16 Douyin cover) from
-     peak-expression hero frames if requested.
-   - Generate plain-text `借物表.txt` (concise author names only, song title
-     included, zero emojis, noting assistant credit).
+### 5. Dual-Aspect Staging & Character-Locked Camera
+- **Independent Portrait Scene**: Never blindly center-crop a wide 16:9 stage
+  into 9:16 if background elements get clipped. Build a dedicated
+  `Scene_Portrait_9x16` with portrait-balanced framing, cloned Blender 5.3
+  `compositing_node_group` (repointing `CompositorNodeRLayers.scene`), and copied
+  View Layer AOVs.
+- **Zero-Stretch Plane/Card Mapping**: When placing rendered character cutouts
+  or graphics on planes with different aspect ratios, compensate UV scale by
+  `uv_scale_y = uv_scale_x * (A_img / A_card)`.
+- **Comfortable Rhythmic Camera**:
+  - Track the character's upper torso (`上半身2`) with soft `COPY_LOCATION`
+    damping so the subject stays centered without jerky motion.
+  - Prefer smooth multi-beat camera arcs, minimal roll, and subtle focal-length
+    pulses on downbeats over high-frequency shaking.
+  - Check closest beat frames to ensure clean headroom for hair and accessories.
+
+### 6. Preview Verification, Final Render & Delivery
+- Inspect preview stills across key poses/lighting beats before full rendering.
+- Render secondary scenes via CLI using `-S "<SceneName>"` together with
+  `bpy.context.window.scene = sc` before `bpy.ops.render.render(animation=True)`.
+- Verify `scene.use_audio = True`, video/audio codec settings, output duration,
+  and deliver any requested covers plus a clean plain-text credit list.
 
 ---
 
-## References & Scripts
-- Technical gotchas, Blender 5.3 API quirks, and verified parameter presets:
-  [blender53_pitfalls.md](./references/blender53_pitfalls.md)
-- VMD mocap density, morph audit, and BPM/beat detector:
-  [analyze_vmd_bpm.py](./scripts/analyze_vmd_bpm.py)
+## Bundled References & Scripts
+- Blender 5.3 API pitfalls, math formulas, and shader/lighting reference:
+  [`references/blender53_pitfalls.md`](./references/blender53_pitfalls.md)
+- VMD mocap density, morph audit, and BPM/peak analyzer:
+  [`scripts/analyze_vmd_bpm.py`](./scripts/analyze_vmd_bpm.py)
+- Universal scene-adaptive Airy Soft-Light GPU Raytracing preset:
+  [`scripts/apply_airy_raytracing_preset.py`](./scripts/apply_airy_raytracing_preset.py)
